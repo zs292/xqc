@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>古庙祈福</title>
+    <style>
+        :root {
+            --gold: #d4af37;
+            --cinnabar: #8e2323;
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            overflow: hidden; background: #000;
+            font-family: "STSong", "SimSun", serif;
+        }
+
+        /* 背景层 */
+        #bg-layer {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: url('bg.jpg') no-repeat center center;
+            background-size: cover;
+            filter: brightness(0.4) contrast(1.1);
+            transition: transform 12s cubic-bezier(0.1, 0, 0.2, 1), filter 5s;
+            z-index: 1;
+        }
+
+        .zoomed { transform: scale(1.2); filter: brightness(0.25) contrast(1.2) !important; }
+
+        /* 粒子画布 */
+        #canvas { position: fixed; top: 0; left: 0; z-index: 5; pointer-events: none; }
+
+        .wrapper {
+            position: relative; z-index: 10;
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+        }
+
+        /* 红烛 */
+        .candle-box { position: relative; margin-bottom: 50px; transition: all 1.5s ease; cursor: pointer; }
+        .candle-body {
+            width: 30px; height: 150px;
+            background: linear-gradient(to right, #6d1b14, #a92a1e, #6d1b14);
+            border-radius: 4px; position: relative;
+        }
+        .wick { position: absolute; top: -10px; left: 50%; transform: translateX(-50%); width: 2px; height: 10px; background: #111; }
+        .fire { position: absolute; top: -45px; left: 50%; transform: translateX(-50%); width: 18px; height: 38px; opacity: 0; scale: 0.5; transition: all 0.8s; }
+        .lit .fire { opacity: 1; scale: 1; }
+        .fire-core { width: 100%; height: 100%; background: #fffde7; border-radius: 50% 50% 20% 20% / 60% 60% 40% 40%; box-shadow: 0 0 20px #ff9800, 0 0 40px #ff5722; animation: flicker 0.1s infinite alternate; }
+
+        @keyframes flicker { 0% { transform: scale(1) rotate(-1deg); } 100% { transform: scale(1.1) rotate(1deg); } }
+
+        /* UI面板 */
+        #ui-panel { width: 100%; max-width: 400px; text-align: center; transition: opacity 1s; }
+        .hint-text { color: var(--gold); font-size: 1.2rem; letter-spacing: 6px; margin-bottom: 30px; }
+        #wish-input { width: 80%; background: transparent; border: none; border-bottom: 1px solid rgba(212, 175, 55, 0.4); color: var(--gold); font-size: 1.4rem; text-align: center; outline: none; padding: 10px; margin-bottom: 30px; font-family: inherit; }
+        .btn-submit { background: transparent; color: var(--gold); border: 1px solid var(--gold); padding: 12px 40px; cursor: pointer; letter-spacing: 4px; transition: 0.3s; font-family: inherit; }
+        .btn-submit:hover { background: var(--gold); color: #000; }
+
+        /* 结果显示 */
+        #result-screen {
+            display: none; position: fixed; top: 0; left: 0;
+            width: 100%; height: 100%; z-index: 100;
+            flex-direction: column; align-items: center; justify-content: center;
+        }
+
+        .display-container { display: flex; flex-direction: row; gap: 30px; padding: 20px; transition: opacity 2s; opacity: 0; }
+        .wish-col { font-size: 1.2rem; color: rgba(255,255,255,0.7); writing-mode: vertical-rl; letter-spacing: 6px; border-right: 1px solid rgba(255,255,255,0.2); padding-right: 15px; }
+        .bless-col { font-size: 3rem; color: var(--gold); writing-mode: vertical-rl; letter-spacing: 12px; text-shadow: 0 0 30px var(--gold); }
+
+        /* 了解更多按钮 */
+        #more-btn {
+            margin-top: 50px; opacity: 0; transform: translateY(20px);
+            transition: opacity 1s, transform 1s; background: rgba(142, 35, 35, 0.3);
+            color: var(--gold); border: 1px solid var(--gold); padding: 12px 24px;
+            cursor: pointer; font-family: inherit; letter-spacing: 2px; z-index: 110;
+        }
+        #more-btn.show { opacity: 1; transform: translateY(0); }
+        #more-btn.fade-out { opacity: 0; transform: scale(0.95); pointer-events: none; }
+
+        /* 照片下坠散落样式 */
+        .scatter-photo {
+            position: absolute; width: 130px; padding: 8px 8px 24px 8px;
+            background: #fff; box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+            cursor: pointer; transition: all 1.2s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.8s;
+            user-select: none; opacity: 0; z-index: 120;
+        }
+        .scatter-photo img { width: 100%; display: block; filter: sepia(0.15); }
+        
+        /* 放大效果 */
+        .scatter-photo.focused {
+            z-index: 2000 !important;
+            top: 50% !important; left: 50% !important;
+            transform: translate(-50%, -50%) scale(2.8) rotate(0deg) !important;
+            cursor: zoom-out;
+        }
+
+        @media (max-width: 600px) {
+            .scatter-photo { width: 100px; }
+            .scatter-photo.focused { transform: translate(-50%, -50%) scale(3.5) rotate(0deg) !important; }
+        }
+    </style>
+</head>
+<body>
+
+    <div id="bg-layer"></div>
+    <canvas id="canvas"></canvas>
+
+    <div class="wrapper">
+        <div class="candle-box" id="candle">
+            <div class="fire"><div class="fire-core"></div></div>
+            <div class="candle-body"><div class="wick"></div></div>
+        </div>
+
+        <div id="ui-panel">
+            <div class="hint-text">诚心呈愿</div>
+            <input type="text" id="wish-input" placeholder="输入心中愿景" maxlength="12">
+            <br>
+            <button class="btn-submit" onclick="startPrayer()">呈愿</button>
+        </div>
+    </div>
+
+    <div id="result-screen">
+        <div class="display-container" id="text-res">
+            <div class="wish-col" id="user-wish"></div>
+            <div class="bless-col" id="divine-bless"></div>
+        </div>
+        <button id="more-btn" onclick="dropPhotos(this)">点击了解更多湘桥古药方</button>
+        <div id="photo-space" style="position:absolute; width:100%; height:100%; pointer-events:none; top:0; left:0;"></div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        let particles = [];
+        const blessings = ["身体健康", "身强体健", "体魄强健", "精力充沛", "神采奕奕", "容光焕发", "精神饱满", "气宇轩昂"];
+
+        function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Particle {
+            constructor(x, y, burst) {
+                this.x = x; this.y = y;
+                const angle = Math.random() * Math.PI * 2;
+                const force = burst ? Math.random() * 8 + 2 : Math.random() * 2;
+                this.vx = Math.cos(angle) * force;
+                this.vy = Math.sin(angle) * force - (burst ? 0 : 1.5);
+                this.life = 1;
+                this.decay = Math.random() * 0.01 + 0.005;
+                this.size = Math.random() * 3 + 1;
+            }
+            update() { this.x += this.vx; this.y += this.vy; this.life -= this.decay; }
+            draw() { ctx.globalAlpha = this.life; ctx.fillStyle = "#d4af37"; ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill(); }
+        }
+
+        function animate() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            particles.forEach((p, i) => { p.update(); p.draw(); if (p.life <= 0) particles.splice(i, 1); });
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        function startPrayer() {
+            const input = document.getElementById('wish-input').value;
+            if (!input) return;
+            document.getElementById('candle').classList.add('lit');
+            document.getElementById('ui-panel').style.opacity = '0';
+            document.getElementById('bg-layer').classList.add('zoomed');
+            const rect = document.getElementById('candle').getBoundingClientRect();
+            for(let i=0; i<100; i++) particles.push(new Particle(rect.left + 15, rect.top, true));
+
+            setTimeout(() => {
+                document.getElementById('candle').style.opacity = '0';
+                document.getElementById('user-wish').innerText = "「 愿：" + input + " 」";
+                document.getElementById('divine-bless').innerText = blessings[Math.floor(Math.random() * blessings.length)];
+                document.getElementById('result-screen').style.display = 'flex';
+                setTimeout(() => {
+                    document.getElementById('text-res').style.opacity = '1';
+                    document.getElementById('more-btn').classList.add('show');
+                }, 100);
+            }, 3000);
+        }
+
+        function dropPhotos(btn) {
+            btn.classList.add('fade-out');
+            const photoSpace = document.getElementById('photo-space');
+            photoSpace.style.pointerEvents = 'auto';
+
+            const rect = btn.getBoundingClientRect();
+            const startX = rect.left + rect.width / 2;
+            const startY = rect.top + rect.height / 2;
+            
+            // 设定的安全边界
+            const bottomSafeZone = 50; 
+            const photoHeightEstimated = 150; // 预估照片高度（含白边）
+
+            for(let i=1; i<=9; i++) {
+                const photo = document.createElement('div');
+                photo.className = 'scatter-photo';
+                photo.style.left = startX + 'px';
+                photo.style.top = startY + 'px';
+                photo.style.transform = `translate(-50%, -50%) rotate(${(Math.random()-0.5)*20}deg)`;
+                
+                const img = document.createElement('img');
+                img.src = `img/${i}.jpg`;
+                img.onerror = () => img.src = `${i}.jpg`;
+                
+                photo.appendChild(img);
+                photoSpace.appendChild(photo);
+
+                setTimeout(() => {
+                    // 左右随机偏移
+                    const tx = (Math.random() - 0.5) * window.innerWidth * 0.85;
+                    
+                    // 计算坠落落点：
+                    // 目标区域：从当前按钮位置向下，直到距离底部 50px 的位置
+                    const maxDown = window.innerHeight - startY - bottomSafeZone - (photoHeightEstimated / 2);
+                    const ty = Math.random() * maxDown + 20; // 至少向下掉20px
+
+                    const rotate = (Math.random() - 0.5) * 45;
+
+                    photo.style.opacity = '1';
+                    photo.style.left = (startX + tx) + 'px';
+                    photo.style.top = (startY + ty) + 'px';
+                    photo.style.transform = `translate(-50%, -50%) rotate(${rotate}deg)`;
+                    photo.style.zIndex = 120 + i;
+                }, i * 120);
+
+                photo.onclick = function(e) {
+                    e.stopPropagation();
+                    const isFocused = this.classList.contains('focused');
+                    document.querySelectorAll('.scatter-photo').forEach(p => p.classList.remove('focused'));
+                    if(!isFocused) this.classList.add('focused');
+                };
+            }
+        }
+
+        document.getElementById('result-screen').onclick = function() {
+            document.querySelectorAll('.scatter-photo').forEach(p => p.classList.remove('focused'));
+        };
+    </script>
+</body>
+</html>
